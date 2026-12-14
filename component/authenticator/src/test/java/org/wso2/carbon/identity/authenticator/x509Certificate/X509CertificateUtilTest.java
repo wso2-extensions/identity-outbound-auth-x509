@@ -46,10 +46,14 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
 public class X509CertificateUtilTest {
@@ -74,6 +78,41 @@ public class X509CertificateUtilTest {
                     + "y0Q5NlOHiTTJ/njdDU7FIsz2m3Y3C/KFAoQvCmCjSJL1xRiaRgfNl6vlkr99eXqs\n"
                     + "mv4JKSOXDgc9r0SbEsE1UBL/ShEaFZJPGv7afom+tGfyGoTUspWp5RkiCAi0z0Ie\n"
                     + "+gBGPDN+2G5+JD9UgcyjscttPDVR6C/Bkf11RA2FCjO5VmRKGoFRRg==";
+
+    private static final String PRESENTED_CERTIFICATE =
+            "MIICnjCCAYYCAhABMA0GCSqGSIb3DQEBCwUAMBcxFTATBgNVBAMMDFRlc3QgUm"
+                    + "9vdCBDQTAgFw0yNjEyMTQwNjQ2NDJaGA8yMTI2MTEyMDA2NDY0MlowEDEOMAwGA1"
+                    + "UEAwwFYWRtaW4wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCWrJuHdJ"
+                    + "3SuVfI+sKmt0mR6nImaQTqxrRwDctxWc29nzYc2iu32LJxMvrF7+a7QKnue5yaVa"
+                    + "1z93foR3SQbXb0QHqZRN42w1FbMNu3wr+IR6opxwt+KtEBc3voCskRVzrsC92ndu"
+                    + "T+VuUieTg78ZE4XPNlKiYURbiQWbYqXb7h7/Zq3tngTRNTa4+wxqm5NLnkm1dhNG"
+                    + "qcCfmCSSMlTjDiQe7rFfhT383Hd67VfK+YxKC6uvNqGtcbOuyt1Lkt6XICCfAvPh"
+                    + "vqnK7+UgoIG1x+fbnlUxjUamSfvstcbre5yelMqjvLj099rmEJrhhkKqtSn0hfbG"
+                    + "Vb71InIRg0mzBRAgMBAAEwDQYJKoZIhvcNAQELBQADggEBAEZ0Ve7TunI94XVCzt"
+                    + "g4cU9iOo10lD+0pTDtIyM0BXvLPpb63JgsK4XaZVVJMOmeuCkvfh31Kvza37O7eH"
+                    + "3EojmDhW/NgqLPmrt+9EPgIQC8IKskTpq3xce9mNfue5c+I0VvfvKTIGDx8LJYk7"
+                    + "uDBj6T2vzSwTzb8B8mW6z4j8skmaGWg4GNje5/vfl29eKbDn6wj0+Y8fyGRLIiDY"
+                    + "1fhe8EO0+YkzVziKTEkRfTxo2qDCGVPzcxwpXGuSkQQHBxZw4E002VFOIvioNK+g"
+                    + "yFeah8W9iEf/Y51SDi5uLN9ldkDSliQmN2DFBcjNmWZuWRtD3Cr58SzF4OGcCwVk"
+                    + "pfYh4=";
+    private static final String OTHER_CERTIFICATE =
+            "MIICnjCCAYYCAiABMA0GCSqGSIb3DQEBCwUAMBcxFTATBgNVBAMMDFRlc3QgUm"
+                    + "9vdCBDQTAgFw0yNjEyMTQwNjQ2NDJaGA8yMTI2MTEyMDA2NDY0MlowEDEOMAwGA1"
+                    + "UEAwwFYWRtaW4wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDlC2jJ4H"
+                    + "Rx2ms5mW+2Sv+7w1CKOBTlkXAD69vpvc8Yx2WsTq+cTnO4VC4K7ouzNJLpklsIgL"
+                    + "lJA8adr4k9VvJfmGouxH0i8LSbWMbflUoPZ+0An30ACVuc/S++Fgfu+KBJnxGD/5"
+                    + "FawVvvP5TNY/FUJSeCJFdYfdgcMznXFxchqVpmPyxVtoI2jDEBITHf+kc1u+irmg"
+                    + "7uSgUU19VGR1C2YKM6b2Y/Sn86O16CiUW2hSbKmtKbzWt4m1+/Oh+L2QF678IWEw"
+                    + "BWNi7U14gmmfV9Q3XBFZE8ADi/0YYqMim5WX38N7MUJscqfn1uwwcpS2O45iatS/"
+                    + "Zmfp8Tmz+Wo59HAgMBAAEwDQYJKoZIhvcNAQELBQADggEBAD4XjjiM4aIw7VKsJF"
+                    + "NFCNQ65ewShsVn5dPBJumfY29Zc3OV9vSwxFpT6k/8Ci3W4nymNaxV3BSyjtRG5K"
+                    + "R3NHOXNS1gUq9EO9YjaClzyYCvlZ6CcOivaw8RWySdrSSMkif8ZdeCrAb6iN7IG7"
+                    + "XCQk7L5Hn1lUeSY/aB4AuQal+8D5MezdUQ2F0bUSPMw99ao9Vkkve9VtY9RFJ49e"
+                    + "FlHdSf4kC0mdfYHcyhUTw/KPuFw0aR91OYAN62njtGayNA51BqqA8Z410VxtQy/g"
+                    + "O4jo93cp15HfN/uw1BzuNcxgAGavteAr1Xu/9rGdAtVwwXDiqAV5JhI6+02BaiUE"
+                    + "pGl9M=";
+    private static final String USER_NAME = "user1";
+
     @Mock
     private FileBasedConfigurationBuilder fileBasedConfigurationBuilder;
     @Mock
@@ -180,5 +219,104 @@ public class X509CertificateUtilTest {
                     "false", listUsers1, false, true, true, " Unable to find X509 Certificate's user in user store. "
                 },
         };
+    }
+
+    /**
+     * An unreadable certificate claim must skip the binding check, not fail a login that would
+     * otherwise succeed.
+     */
+    @Test
+    public void testValidateCertificateWhenEnrolledCertificateClaimIsNotReadable() throws Exception {
+
+        AbstractUserStoreManager userStoreManager = setUpUserStoreForBindingCheck();
+        when(userStoreManager.getUserClaimValues(eq(USER_NAME),
+                eq(new String[]{X509CertificateConstants.CLAIM_DIALECT_URI}), isNull()))
+                .thenThrow(new org.wso2.carbon.user.core.UserStoreException(
+                        "UserNotFound: Claim is not configured for the user store"));
+
+        boolean result = X509CertificateUtil.validateCertificate(USER_NAME, new AuthenticationContext(),
+                DatatypeConverter.parseBase64Binary(PRESENTED_CERTIFICATE), false);
+
+        assertTrue(result, "An unreadable certificate claim must not fail the certificate validation.");
+    }
+
+    /**
+     * A readable claim that doesn't match the presented certificate must be rejected.
+     */
+    @Test
+    public void testValidateCertificateWhenPresentedCertificateDoesNotMatchTheEnrolledOne() throws Exception {
+
+        AbstractUserStoreManager userStoreManager = setUpUserStoreForBindingCheck();
+        setUpEnrolledCertificate(userStoreManager, OTHER_CERTIFICATE);
+
+        boolean result = X509CertificateUtil.validateCertificate(USER_NAME, new AuthenticationContext(),
+                DatatypeConverter.parseBase64Binary(PRESENTED_CERTIFICATE), false);
+
+        assertFalse(result, "A certificate that is not the one enrolled for the user must be rejected.");
+    }
+
+    /**
+     * The certificate claim is readable and the presented certificate is exactly the certificate enrolled
+     * for the user, so the binding holds and the validation succeeds.
+     */
+    @Test
+    public void testValidateCertificateWhenPresentedCertificateMatchesTheEnrolledOne() throws Exception {
+
+        AbstractUserStoreManager userStoreManager = setUpUserStoreForBindingCheck();
+        setUpEnrolledCertificate(userStoreManager, PRESENTED_CERTIFICATE);
+
+        boolean result = X509CertificateUtil.validateCertificate(USER_NAME, new AuthenticationContext(),
+                DatatypeConverter.parseBase64Binary(PRESENTED_CERTIFICATE), false);
+
+        assertTrue(result, "The certificate enrolled for the user must be accepted.");
+    }
+
+    /**
+     * Set up an existing user with self registration off, so the binding check alone decides the outcome.
+     *
+     * @return the user store manager backing that user.
+     */
+    private AbstractUserStoreManager setUpUserStoreForBindingCheck() throws Exception {
+
+        AuthenticatorConfig authenticatorConfig = new AuthenticatorConfig();
+        Map<String, String> parameterMap = new HashMap<>();
+        parameterMap.put(X509CertificateConstants.USERNAME, "CN");
+        parameterMap.put(X509CertificateConstants.SEARCH_ALL_USERSTORES, "false");
+        authenticatorConfig.setParameterMap(parameterMap);
+
+        fileBasedConfigurationBuilderMock.when(FileBasedConfigurationBuilder::getInstance)
+                .thenReturn(fileBasedConfigurationBuilder);
+        when(fileBasedConfigurationBuilder.getAuthenticatorBean(X509CertificateConstants.AUTHENTICATOR_NAME))
+                .thenReturn(authenticatorConfig);
+
+        identityTenantUtilMock.when(() -> IdentityTenantUtil.getTenantId(anyString())).thenReturn(1);
+
+        X509CertificateDataHolder mockDataHolder = mock(X509CertificateDataHolder.class);
+        dataHolderMock.when(X509CertificateDataHolder::getInstance).thenReturn(mockDataHolder);
+        when(mockDataHolder.getRealmService()).thenReturn(realmService);
+        when(realmService.getTenantUserRealm(1)).thenReturn(userRealm);
+
+        AbstractUserStoreManager mockUserStoreManager = mock(AbstractUserStoreManager.class);
+        when(userRealm.getUserStoreManager()).thenReturn(mockUserStoreManager);
+        when(mockUserStoreManager.isExistingUser(anyString())).thenReturn(true);
+
+        revocationValidationManagerMock = mockConstruction(RevocationValidationManagerImpl.class);
+
+        return mockUserStoreManager;
+    }
+
+    /**
+     * Make the given certificate readable as the user's enrolled certificate claim.
+     *
+     * @param userStoreManager   the user store manager backing the user.
+     * @param base64Certificate  the certificate to enrol, base64 encoded as the claim stores it.
+     */
+    private void setUpEnrolledCertificate(AbstractUserStoreManager userStoreManager, String base64Certificate)
+            throws Exception {
+
+        Map<String, String> claimValues = new HashMap<>();
+        claimValues.put(X509CertificateConstants.CLAIM_DIALECT_URI, base64Certificate);
+        when(userStoreManager.getUserClaimValues(eq(USER_NAME),
+                eq(new String[]{X509CertificateConstants.CLAIM_DIALECT_URI}), isNull())).thenReturn(claimValues);
     }
 }
