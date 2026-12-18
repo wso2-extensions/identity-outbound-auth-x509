@@ -152,11 +152,25 @@ public class X509CertificateUtil {
             CertificateFactory cf = CertificateFactory.getInstance("X509");
             x509Certificate = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(certificateBytes));
 
-            if (isSelfRegistrationEnable && isCertificateExist(userName) && !isUserCertificateValid(userName,
-                    x509Certificate)) {
-                return false;
-            } else if (!isSelfRegistrationEnable && !isUserExists(userName, authenticationContext)) {
-                return false;
+            if (isSelfRegistrationEnable) {
+                if (isCertificateExist(userName) && !isUserCertificateValid(userName, x509Certificate)) {
+                    return false;
+                }
+            } else {
+                // Check the user exists first, so an unknown user is still rejected here, not while reading claims.
+                if (!isUserExists(userName, authenticationContext)) {
+                    return false;
+                }
+                // When the user has an enrolled certificate claim, it must match the presented certificate.
+                X509Certificate enrolledCertificate = getEnrolledCertificate(userName);
+                if (enrolledCertificate != null && !x509Certificate.equals(enrolledCertificate)) {
+                    if (log.isDebugEnabled()) {
+                        log.debug("X509 certificate with serial num: " + x509Certificate.getSerialNumber() +
+                                " does not match the certificate enrolled for the user with serial num: " +
+                                enrolledCertificate.getSerialNumber());
+                    }
+                    return false;
+                }
             }
 
             if (isCertificateRevoked(x509Certificate)) {
@@ -189,6 +203,25 @@ public class X509CertificateUtil {
      */
     public static boolean isCertificateExist(String userName) throws AuthenticationFailedException {
         return getCertificate(userName) != null;
+    }
+
+    /**
+     * Resolve the enrolled certificate claim, returning null (never failing) when there is none to compare against.
+     *
+     * @param userName name of the user.
+     * @return the enrolled certificate, or null if there is none or it cannot be read.
+     */
+    private static X509Certificate getEnrolledCertificate(String userName) {
+
+        try {
+            return getCertificate(userName);
+        } catch (AuthenticationFailedException e) {
+            if (log.isDebugEnabled()) {
+                log.debug("Could not read an enrolled X509 certificate claim for the user. Skipping the " +
+                        "certificate binding check.", e);
+            }
+            return null;
+        }
     }
 
     /**

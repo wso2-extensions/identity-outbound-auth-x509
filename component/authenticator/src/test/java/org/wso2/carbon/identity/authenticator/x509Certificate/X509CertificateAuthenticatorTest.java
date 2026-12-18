@@ -52,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.fail;
 
 /**
@@ -484,6 +485,84 @@ public class X509CertificateAuthenticatorTest {
             }
         } else {
             x509CertificateAuthenticator.process(mockRequest, mockResponse, authenticationContext);
+        }
+    }
+
+    @DataProvider(name = "provideCertificateValidationOutcomes")
+    public Object[][] provideCertificateValidationOutcomes() {
+
+        return new Object[][]{
+                // Binding check rejected the certificate: X509_CERTIFICATE_NOT_VALID_ERROR_CODE (18015).
+                {
+                        false, "X509Certificate is not valid",
+                        X509CertificateConstants.X509_CERTIFICATE_NOT_VALID_ERROR_CODE
+                },
+                // Validation itself could not complete: X509_CERTIFICATE_NOT_VALIDATED_ERROR_CODE (17003).
+                {
+                        null, "Error in validating the user certificate",
+                        X509CertificateConstants.X509_CERTIFICATE_NOT_VALIDATED_ERROR_CODE
+                },
+        };
+    }
+
+    /**
+     * A rejected certificate binding must be reported distinctly from a validation that could not complete.
+     *
+     * @param isCertificateValid   what X509CertificateUtil.validateCertificate() returns, or null when it throws.
+     * @param expectedMessage      expected authentication failure message.
+     * @param expectedErrorCode    expected X509 error code left on the authentication context.
+     */
+    @Test(dataProvider = "provideCertificateValidationOutcomes")
+    public void testCertificateValidationOutcomeErrorCodes(Boolean isCertificateValid, String expectedMessage,
+                                                           String expectedErrorCode) throws Exception {
+
+        CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        X509Certificate certificate = (X509Certificate) factory
+                .generateCertificate(new ByteArrayInputStream(DatatypeConverter.parseBase64Binary(
+                        CERT_WITH_ONE_CN_NO_AlTERNATIVE_NAMES)));
+        X509Certificate[] certificateArray = {certificate, null};
+
+        authenticatorConfig1 = new AuthenticatorConfig();
+        Map<String, String> parameterMap = new HashMap<>();
+        parameterMap.put(X509CertificateConstants.USERNAME, "CN");
+        authenticatorConfig1.setParameterMap(parameterMap);
+
+        SequenceConfig sequenceConfig = new SequenceConfig();
+        Map<Integer, StepConfig> stepMap = new HashMap<>();
+        StepConfig stepConfig = new StepConfig();
+        stepConfig.setAuthenticatedUser(null);
+        stepMap.put(1, stepConfig);
+        sequenceConfig.setStepMap(stepMap);
+
+        HttpServletRequest mockRequest = mock(HttpServletRequest.class);
+        HttpServletResponse mockResponse = mock(HttpServletResponse.class);
+        AuthenticationContext authenticationContext = new AuthenticationContext();
+        authenticationContext.setSequenceConfig(sequenceConfig);
+        authenticationContext.setProperty(X509CertificateConstants.X_509_CERTIFICATE, certificateArray);
+        when(mockRequest.getAttribute(X509CertificateConstants.X_509_CERTIFICATE)).thenReturn(certificateArray);
+
+        if (isCertificateValid == null) {
+            x509CertificateUtilMock.when(() -> X509CertificateUtil
+                    .validateCertificate(anyString(), any(AuthenticationContext.class), any(byte[].class),
+                            anyBoolean())).thenThrow(new AuthenticationFailedException("Error while reading claims"));
+        } else {
+            x509CertificateUtilMock.when(() -> X509CertificateUtil
+                    .validateCertificate(anyString(), any(AuthenticationContext.class), any(byte[].class),
+                            anyBoolean())).thenReturn(isCertificateValid);
+        }
+        x509CertificateUtilMock.when(() -> X509CertificateUtil.getUserRealm(anyString())).thenReturn(userRealmMock);
+        when(userRealmMock.getUserStoreManager()).thenReturn(userStoreManagerMock);
+        when(userStoreManagerMock.listUsers(anyString(), anyInt())).thenReturn(new String[]{"STORE1/user1"});
+        identityUtilMock.when(IdentityUtil::getPrimaryDomainName).thenReturn("PRIMARY");
+        identityTenantUtilMock.when(() -> IdentityTenantUtil.getTenantId("carbon.super")).thenReturn(-1234);
+
+        try {
+            new MockX509CertificateAuthenticator().process(mockRequest, mockResponse, authenticationContext);
+            fail("expected exception to be thrown but nothing was thrown");
+        } catch (AuthenticationFailedException exception) {
+            assertEquals(exception.getMessage(), expectedMessage);
+            assertEquals(authenticationContext.getProperty(X509CertificateConstants.X509_CERTIFICATE_ERROR_CODE),
+                    expectedErrorCode);
         }
     }
 }
